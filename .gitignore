@@ -16,3 +16,14 @@ build/
 *.log
 .DS_Store
 Thumbs.db
+
+# Next.js
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local databases (real data lives outside this folder)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
