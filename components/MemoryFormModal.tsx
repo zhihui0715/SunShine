@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { MEMORY_TYPES, type ApiError, type Memory, type MemoryType } from "@/lib/memory";
 import { formatApiError, MONTH_NAMES, parseNumericField, TYPE_META } from "./format";
 import { CloseIcon, StarIcon, TypeIcon } from "./Icons";
@@ -37,6 +37,7 @@ export function MemoryFormModal({
   const dateHintId = useId();
   const noteId = useId();
   const errorId = useId();
+  const discardId = useId();
 
   const currentYear = new Date().getFullYear();
 
@@ -59,9 +60,46 @@ export function MemoryFormModal({
   const [note, setNote] = useState(() => initialMemory?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   const dialogRef = useRef<HTMLDivElement>(null);
+  const discardRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const editingFocusRef = useRef<HTMLElement | null>(null);
+
+  // What the form held when it opened, so putting a value back counts as unchanged.
+  const values = JSON.stringify([title, type, year, month, day, rating, note]);
+  const [openingValues] = useState(values);
+  const hasChanges = values !== openingValues;
+
+  const requestClose = useCallback(() => {
+    if (submitting) return;
+    if (!hasChanges) {
+      onClose();
+      return;
+    }
+    const active = document.activeElement;
+    editingFocusRef.current =
+      active instanceof HTMLElement && dialogRef.current?.contains(active)
+        ? active
+        : titleInputRef.current;
+    setConfirmingDiscard(true);
+  }, [submitting, hasChanges, onClose]);
+
+  const keepEditing = useCallback(() => {
+    setConfirmingDiscard(false);
+  }, []);
+
+  // The form is inert while the question shows, so move focus once that has changed.
+  useEffect(() => {
+    if (confirmingDiscard) {
+      keepEditingRef.current?.focus();
+    } else if (editingFocusRef.current) {
+      editingFocusRef.current.focus();
+      editingFocusRef.current = null;
+    }
+  }, [confirmingDiscard]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -76,16 +114,23 @@ export function MemoryFormModal({
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (!submitting) {
-          event.preventDefault();
-          onClose();
+        // Escape can also cancel an unfinished word in Chinese or Japanese input.
+        if (event.isComposing) return;
+        event.preventDefault();
+        // Holding Escape down must not flick the question open and shut.
+        if (event.repeat) return;
+        if (confirmingDiscard) {
+          keepEditing();
+        } else {
+          requestClose();
         }
         return;
       }
 
-      if (event.key === "Tab" && dialogRef.current) {
+      const container = confirmingDiscard ? discardRef.current : dialogRef.current;
+      if (event.key === "Tab" && container) {
         const focusable = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
         ).filter((el) => el.offsetParent !== null || el === document.activeElement);
 
         if (focusable.length === 0) return;
@@ -93,13 +138,13 @@ export function MemoryFormModal({
         const last = focusable[focusable.length - 1];
 
         if (event.shiftKey) {
-          if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
             event.preventDefault();
             last.focus();
           }
         } else if (
           document.activeElement === last ||
-          !dialogRef.current.contains(document.activeElement)
+          !container.contains(document.activeElement)
         ) {
           event.preventDefault();
           first.focus();
@@ -109,7 +154,7 @@ export function MemoryFormModal({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, submitting]);
+  }, [confirmingDiscard, keepEditing, requestClose]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -171,14 +216,17 @@ export function MemoryFormModal({
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) {
-          onClose();
+        if (event.target === event.currentTarget) {
+          // Stop the click from moving focus off the form.
+          event.preventDefault();
+          requestClose();
         }
       }}
     >
       <div
         ref={dialogRef}
         className="modal"
+        inert={confirmingDiscard}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
@@ -193,7 +241,7 @@ export function MemoryFormModal({
             className="icon-button"
             aria-label="Close form"
             disabled={submitting}
-            onClick={onClose}
+            onClick={requestClose}
           >
             <CloseIcon />
           </button>
@@ -373,7 +421,7 @@ export function MemoryFormModal({
               type="button"
               className="btn btn--ghost"
               disabled={submitting}
-              onClick={onClose}
+              onClick={requestClose}
             >
               Cancel
             </button>
@@ -387,6 +435,41 @@ export function MemoryFormModal({
           </div>
         </form>
       </div>
+
+      {confirmingDiscard && (
+        <div
+          className="discard-layer"
+          onMouseDown={(event) => {
+            // Clicking around the question leaves it open and keeps its focus.
+            if (event.target === event.currentTarget) event.preventDefault();
+          }}
+        >
+          <div
+            ref={discardRef}
+            className="discard-box"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={discardId}
+          >
+            <h3 id={discardId} className="discard-box__title">
+              Discard what you typed?
+            </h3>
+            <div className="discard-box__actions">
+              <button
+                ref={keepEditingRef}
+                type="button"
+                className="btn btn--ghost"
+                onClick={keepEditing}
+              >
+                Keep editing
+              </button>
+              <button type="button" className="btn btn--danger" onClick={onClose}>
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

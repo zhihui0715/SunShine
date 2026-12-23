@@ -415,6 +415,13 @@ textarea {
 
 /* Status & inline errors */
 
+/* Long unbroken words wrap instead of widening the page past its right margin. */
+.notice-bar,
+.inline-error,
+.state-panel {
+  overflow-wrap: anywhere;
+}
+
 .notice-bar {
   display: flex;
   flex-wrap: wrap;
@@ -909,10 +916,10 @@ textarea {
 
 .date-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 3fr 2fr;
   grid-template-areas:
-    "year day"
-    "month month";
+    "year year"
+    "month day";
   gap: 0.65rem;
   align-items: end;
 }
@@ -1019,6 +1026,44 @@ textarea {
     justify-content: flex-end;
     gap: 0.65rem;
   }
+}
+
+/* Discard question, shown over the form */
+
+.discard-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: var(--backdrop);
+}
+
+.discard-box {
+  width: 100%;
+  max-width: 22rem;
+  padding: 1.35rem 1.25rem 1.25rem;
+  background-color: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+}
+
+.discard-box__title {
+  margin: 0 0 1.1rem;
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.discard-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
 }
 
 /* Reduced motion */
